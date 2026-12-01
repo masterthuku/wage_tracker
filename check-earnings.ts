@@ -1,7 +1,4 @@
-import {
-  calculateWorkdayEarnings,
-  summarizePayments,
-} from "../lib/earnings";
+import { calculateWorkdayEarnings, summarizePayments } from "./lib/earnings";
 
 let failures = 0;
 function check(name: string, actual: unknown, expected: unknown) {
