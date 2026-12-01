@@ -1,0 +1,118 @@
+// lib/earnings.ts
+
+export const RATES = {
+  LOADING: 500, // per loading task
+  PICKING_AND_DROPPING: 500, // one combined task
+  SETUP: 800, // per site, per day
+} as const;
+
+export type ActivityType =
+  | "LOADING"
+  | "PICKING_AND_DROPPING"
+  | "POWER_SETUP"
+  | "EVENT_FACILITATION"
+  | "SETDOWN";
+
+export const ACTIVITY_LABELS: Record<ActivityType, string> = {
+  LOADING: "Loading",
+  PICKING_AND_DROPPING: "Picking and Dropping",
+  POWER_SETUP: "Power Setup",
+  EVENT_FACILITATION: "Event Facilitation",
+  SETDOWN: "Setdown",
+};
+
+const SETUP_ACTIVITIES: ReadonlySet<ActivityType> = new Set([
+  "POWER_SETUP",
+  "EVENT_FACILITATION",
+  "SETDOWN",
+]);
+
+export interface SiteInput {
+  /** Rates stored on the site; fall back to RATES for old or missing data */
+  setupRate?: number | null;
+  loadingRate?: number | null;
+  pickingDroppingRate?: number | null;
+  activities: { type: ActivityType }[];
+}
+
+export interface WorkdayInput {
+  sites: SiteInput[];
+}
+
+export interface SiteEarnings {
+  loadingCount: number;
+  pickingDroppingCount: number;
+  setupEarned: boolean;
+  loading: number;
+  pickingDropping: number;
+  setup: number;
+  total: number;
+}
+
+export function calculateSiteEarnings(site: SiteInput): SiteEarnings {
+  let loadingCount = 0;
+  let pickingDroppingCount = 0;
+  let hasSetup = false;
+
+  for (const { type } of site.activities) {
+    if (type === "LOADING") loadingCount++;
+    else if (type === "PICKING_AND_DROPPING") pickingDroppingCount++;
+    else if (SETUP_ACTIVITIES.has(type)) hasSetup = true;
+  }
+
+  const loading = loadingCount * (site.loadingRate ?? RATES.LOADING);
+  const pickingDropping =
+    pickingDroppingCount *
+    (site.pickingDroppingRate ?? RATES.PICKING_AND_DROPPING);
+  // Setup pays once per site, however many setup activities exist
+  const setup = hasSetup ? (site.setupRate ?? RATES.SETUP) : 0;
+
+  return {
+    loadingCount,
+    pickingDroppingCount,
+    setupEarned: hasSetup,
+    loading,
+    pickingDropping,
+    setup,
+    total: loading + pickingDropping + setup,
+  };
+}
+
+export function calculateWorkdayEarnings(workday: WorkdayInput): number {
+  return workday.sites.reduce(
+    (sum, site) => sum + calculateSiteEarnings(site).total,
+    0,
+  );
+}
+
+export function calculatePeriodEarnings(workdays: WorkdayInput[]): number {
+  return workdays.reduce((sum, d) => sum + calculateWorkdayEarnings(d), 0);
+}
+
+export interface PaymentSummary {
+  expected: number;
+  paid: number;
+  outstanding: number;
+  isSettled: boolean;
+}
+
+export function summarizePayments(
+  expected: number,
+  payments: { amount: number }[],
+): PaymentSummary {
+  const paid = payments.reduce((sum, p) => sum + p.amount, 0);
+  return {
+    expected,
+    paid,
+    outstanding: Math.max(expected - paid, 0),
+    isSettled: paid >= expected,
+  };
+}
+
+export function formatKES(amount: number): string {
+  return new Intl.NumberFormat("en-KE", {
+    style: "currency",
+    currency: "KES",
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
