@@ -19,9 +19,12 @@ import { Label } from "@/components/ui/label";
 import { addWorkday } from "@/app/dashboard/work-periods/[periodId]/actions";
 import {
   ACTIVITY_LABELS,
+  SETUP_ACTIVITY_TYPES,
   calculateWorkdayEarnings,
+  emptySetupSelection,
   formatKES,
   type ActivityType,
+  type SetupActivityType,
 } from "@/lib/earnings";
 import { pickRates, RateCardView } from "@/lib/rate-utils";
 import { todayInNairobi } from "@/lib/dates";
@@ -39,7 +42,7 @@ interface SiteForm {
   eventName: string;
   loadingCount: number;
   pickingDroppingCount: number;
-  setup: Record<SetupType, boolean>;
+    setup: Record<SetupActivityType, boolean>;
 }
 
 function newSite(key: number): SiteForm {
@@ -49,11 +52,7 @@ function newSite(key: number): SiteForm {
     eventName: "",
     loadingCount: 0,
     pickingDroppingCount: 0,
-    setup: {
-      POWER_SETUP: false,
-      EVENT_FACILITATION: false,
-      SETDOWN: false,
-    },
+    setup: emptySetupSelection(),
   };
 }
 
@@ -62,7 +61,7 @@ function toActivities(site: SiteForm): { type: ActivityType }[] {
   for (let i = 0; i < site.loadingCount; i++) list.push({ type: "LOADING" });
   for (let i = 0; i < site.pickingDroppingCount; i++)
     list.push({ type: "PICKING_AND_DROPPING" });
-  for (const t of SETUP_TYPES) if (site.setup[t]) list.push({ type: t });
+   for (const t of SETUP_ACTIVITY_TYPES) if (site.setup[t]) list.push({ type: t });
   return list;
 }
 
@@ -123,7 +122,7 @@ export function AddWorkdayDialog({
           eventName: s.eventName,
           loadingCount: s.loadingCount,
           pickingDroppingCount: s.pickingDroppingCount,
-          setupActivities: SETUP_TYPES.filter((t) => s.setup[t]),
+                    setupActivities: SETUP_ACTIVITY_TYPES.filter((t) => s.setup[t]),
         })),
       });
 
@@ -237,8 +236,8 @@ export function AddWorkdayDialog({
                     (KSh {rates.setupRate.toLocaleString("en-US")} once per site)
                   </span>
                 </p>
-                <div className="flex flex-wrap gap-x-5 gap-y-2">
-                  {SETUP_TYPES.map((type) => (
+                                <div className="grid grid-cols-2 gap-x-5 gap-y-2 sm:grid-cols-3">
+                  {SETUP_ACTIVITY_TYPES.map((type) => (
                     <label
                       key={type}
                       className="flex items-center gap-2 text-sm"

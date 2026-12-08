@@ -6,26 +6,47 @@ export const RATES = {
   SETUP: 800, // per site, per day
 } as const;
 
+/** Every setup-category activity. Together they pay the setup rate once per site. */
+export const SETUP_ACTIVITY_TYPES = [
+  "POWER_SETUP",
+  "LIGHTS_RIGGING",
+  "G25",
+  "STRUCTURE",
+  "SOUND_SETUP",
+  "SCREEN_SETUP",
+  "EVENT_FACILITATION",
+  "SETDOWN",
+] as const;
+
+export type SetupActivityType = (typeof SETUP_ACTIVITY_TYPES)[number];
+
 export type ActivityType =
   | "LOADING"
   | "PICKING_AND_DROPPING"
-  | "POWER_SETUP"
-  | "EVENT_FACILITATION"
-  | "SETDOWN";
+  | SetupActivityType;
 
 export const ACTIVITY_LABELS: Record<ActivityType, string> = {
   LOADING: "Loading",
   PICKING_AND_DROPPING: "Picking and Dropping",
   POWER_SETUP: "Power Setup",
+  LIGHTS_RIGGING: "Lights Rigging",
+  G25: "G25",
+  STRUCTURE: "Structure",
+  SOUND_SETUP: "Sound Setup",
+  SCREEN_SETUP: "Screen Setup",
   EVENT_FACILITATION: "Event Facilitation",
   SETDOWN: "Setdown",
 };
 
-const SETUP_ACTIVITIES: ReadonlySet<ActivityType> = new Set([
-  "POWER_SETUP",
-  "EVENT_FACILITATION",
-  "SETDOWN",
-]);
+const SETUP_ACTIVITIES: ReadonlySet<ActivityType> = new Set<ActivityType>(
+  SETUP_ACTIVITY_TYPES,
+);
+
+export function emptySetupSelection(): Record<SetupActivityType, boolean> {
+  return Object.fromEntries(
+    SETUP_ACTIVITY_TYPES.map((type) => [type, false]),
+  ) as Record<SetupActivityType, boolean>;
+}
 
 export interface SiteInput {
   /** Rates stored on the site; fall back to RATES for old or missing data */

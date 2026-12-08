@@ -6,29 +6,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentDbUser } from "@/lib/current-user";
 import { parseDateInput } from "@/lib/dates";
-import type { ActivityType } from "@/lib/earnings";
-import type { ActionResult } from "../actions";
 import { getRatesForDate } from "@/lib/rates";
-
-const SETUP_TYPES = [
-  "POWER_SETUP",
-  "EVENT_FACILITATION",
-  "SETDOWN",
-] as const;
-
-const siteSchema = z
-  .object({
-    venue: z.string().trim().min(1, "Venue is required").max(100),
-    eventName: z.string().trim().max(100).optional().default(""),
-    loadingCount: z.number().int().min(0).max(50),
-    pickingDroppingCount: z.number().int().min(0).max(50),
-    setupActivities: z.array(z.enum(SETUP_TYPES)),
-  })
-  .refine(
-    (s) =>
-      s.loadingCount + s.pickingDroppingCount + s.setupActivities.length > 0,
-    { message: "Add at least one activity", path: ["activities"] }
-  );
+import { buildActivityTypes, siteSchema } from "@/lib/site-schema";
+import type { ActivityType as PrismaActivityType } from "@/lib/generated/prisma/enums";
+import type { ActionResult } from "../actions";
 
 const addWorkdaySchema = z.object({
   periodId: z.string().min(1),
@@ -73,6 +54,8 @@ export async function addWorkday(input: unknown): Promise<ActionResult> {
       fieldErrors: { date: "Pick a date within this work period" },
     };
   }
+
+  // The rates in force on this workday's date, copied onto each new site
   const rates = await getRatesForDate(user.id, date);
 
   try {
@@ -85,15 +68,9 @@ export async function addWorkday(input: unknown): Promise<ActionResult> {
       });
 
       for (const site of sites) {
-        const types: ActivityType[] = [
-          ...Array<ActivityType>(site.loadingCount).fill("LOADING"),
-          ...Array<ActivityType>(site.pickingDroppingCount).fill(
-            "PICKING_AND_DROPPING"
-          ),
-          ...site.setupActivities,
-        ];
+        const types = buildActivityTypes(site);
 
-                await tx.workSite.create({
+        await tx.workSite.create({
           data: {
             workdayId: workday.id,
             venue: site.venue,
@@ -101,7 +78,9 @@ export async function addWorkday(input: unknown): Promise<ActionResult> {
             setupRate: rates.setupRate,
             loadingRate: rates.loadingRate,
             pickingDroppingRate: rates.pickingDroppingRate,
-            activities: { create: types.map((type) => ({ type })) },
+            activities: {
+              create: types.map((type) => ({ type: type as unknown as PrismaActivityType })),
+            },
           },
         });
       }
