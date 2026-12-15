@@ -12,10 +12,9 @@ const pool =
   globalForPrisma.pool ??
   new Pool({
     connectionString: process.env.DATABASE_URL,
-    max: 2,
-    idleTimeoutMillis: 30000,
+    max: 1,
+    idleTimeoutMillis: 10000,
     connectionTimeoutMillis: 10000,
-    allowExitOnIdle: true,
   });
 
 const adapter = new PrismaPg(pool);
@@ -26,5 +25,6 @@ export const prisma =
     adapter,
   });
 
+// Reuse the instances within each warm Vercel instance
 globalForPrisma.pool = pool;
 globalForPrisma.prisma = prisma;
