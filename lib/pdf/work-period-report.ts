@@ -7,7 +7,8 @@ import {
   calculatePeriodEarnings,
   calculateSiteEarnings,
   calculateWorkdayEarnings,
-  summarizePayments,
+  DEDUCTION_CATEGORY_LABELS,
+  summarizePeriodFinances
 } from "@/lib/earnings";
 import type { getWorkPeriodDetail } from "@/lib/queries";
 
@@ -47,7 +48,11 @@ export function buildWorkPeriodReport(
   const pageWidth = doc.internal.pageSize.getWidth();
 
   const earned = calculatePeriodEarnings(period.workdays);
-  const summary = summarizePayments(earned, period.payments);
+    const summary = summarizePeriodFinances(
+    earned,
+    period.deductions,
+    period.payments
+  );
   const status =
     earned === 0
       ? "No earnings yet"
@@ -91,22 +96,25 @@ export function buildWorkPeriodReport(
   });
 
   // ---------- Summary ----------
-  autoTable(doc, {
+    autoTable(doc, {
     startY: 40,
     margin: { left: MARGIN, right: MARGIN },
     theme: "grid",
-    head: [["Earned", "Paid", "Outstanding", "Workdays", "Status"]],
+    head: [
+      ["Gross earned", "Deductions", "Net payable", "Paid", "Outstanding", "Status"],
+    ],
     body: [
       [
         money(earned),
+        summary.deductions > 0 ? `- ${money(summary.deductions)}` : money(0),
+        money(summary.net),
         money(summary.paid),
         money(summary.outstanding),
-        String(period.workdays.length),
         status,
       ],
     ],
-    styles: { halign: "center", fontSize: 11, cellPadding: 3 },
-    headStyles: { fillColor: DARK, fontSize: 9 },
+    styles: { halign: "center", fontSize: 9, cellPadding: 3 },
+    headStyles: { fillColor: DARK, fontSize: 8.5 },
     bodyStyles: { fontStyle: "bold" },
   });
 
@@ -190,6 +198,40 @@ export function buildWorkPeriodReport(
         4: { cellWidth: 28 },
         5: { cellWidth: 24, halign: "right" },
       },
+    });
+    y = lastTableBottom(doc);
+  }
+
+    // ---------- Deductions ----------
+  if (period.deductions.length > 0) {
+    y = sectionHeading(doc, "Deductions", y + 12);
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: MARGIN, right: MARGIN },
+      theme: "grid",
+      head: [["Item", "Type", "Notes", "Amount"]],
+      body: period.deductions.map((d) => [
+        d.item.title,
+        DEDUCTION_CATEGORY_LABELS[d.item.category],
+        d.notes ?? "-",
+        money(d.amount),
+      ]),
+      foot: [
+        [
+          {
+            content: "Total deductions",
+            colSpan: 3,
+            styles: { halign: "right" },
+          },
+          money(summary.deductions),
+        ],
+      ],
+      showFoot: "lastPage",
+      styles: { fontSize: 9, cellPadding: 2 },
+      headStyles: { fillColor: DARK },
+      footStyles: { fillColor: DARK, fontStyle: "bold" },
+      columnStyles: { 3: { halign: "right" } },
     });
     y = lastTableBottom(doc);
   }

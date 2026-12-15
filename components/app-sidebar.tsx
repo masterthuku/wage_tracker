@@ -10,6 +10,7 @@ import {
   Wallet,
   Zap,
   Coins,
+  Receipt,
 } from "lucide-react";
 import {
   Sidebar,
@@ -33,6 +34,7 @@ const NAV_ITEMS = [
     icon: CalendarRange,
   },
   { title: "Payments", href: "/dashboard/payments", icon: Wallet },
+  { title: "Deductions", href: "/dashboard/deductions", icon: Receipt },
   { title: "Rates", href: "/dashboard/rates", icon: Coins },
   { title: "Reports", href: "/dashboard/reports", icon: FileText },
 ];

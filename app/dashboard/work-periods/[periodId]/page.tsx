@@ -6,25 +6,58 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
+  CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 import { AddWorkdayDialog } from "@/components/work-periods/add-workday-dialog";
+import { DeductionsSection } from "@/components/work-periods/deductions-section";
 import { PaymentsSection } from "@/components/work-periods/payments-section";
+import { RecordDeductionDialog } from "@/components/work-periods/record-deduction-dialog";
 import { RecordPaymentDialog } from "@/components/work-periods/record-payment-dialog";
 import { WorkdayCard } from "@/components/work-periods/workday-card";
 import { getCurrentDbUser } from "@/lib/current-user";
-import { getWorkPeriodDetail } from "@/lib/queries";
+import { getDeductionItems, getWorkPeriodDetail } from "@/lib/queries";
+import { getRateCards } from "@/lib/rates";
 import { formatDate, toDateInputValue } from "@/lib/dates";
 import {
   calculatePeriodEarnings,
   formatKES,
-  summarizePayments,
+  summarizePeriodFinances,
 } from "@/lib/earnings";
-import { getRateCards } from "@/lib/rates";
 
 export const instant = false;
+
+function StatementRow({
+  label,
+  value,
+  hint,
+  bold,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  bold?: boolean;
+}) {
+  return (
+    <div
+      className={`flex items-baseline justify-between gap-4 py-2 ${
+        bold ? "border-t font-semibold" : ""
+      }`}
+    >
+      <dt className="text-sm">
+        {label}
+        {hint && (
+          <span className="ml-2 text-xs font-normal text-muted-foreground">
+            {hint}
+          </span>
+        )}
+      </dt>
+      <dd className="tabular-nums">{value}</dd>
+    </div>
+  );
+}
 
 export default async function WorkPeriodDetailPage({
   params,
@@ -33,34 +66,37 @@ export default async function WorkPeriodDetailPage({
 }) {
   const { periodId } = await params;
   const user = await getCurrentDbUser();
-  const period = await getWorkPeriodDetail(user.id, periodId);
+
+  const [period, rateCards, allItems] = await Promise.all([
+    getWorkPeriodDetail(user.id, periodId),
+    getRateCards(user.id),
+    getDeductionItems(user.id),
+  ]);
 
   if (!period) notFound();
 
   const earned = calculatePeriodEarnings(period.workdays);
-  const summary = summarizePayments(earned, period.payments);
+  const fin = summarizePeriodFinances(earned, period.deductions, period.payments);
   const percentPaid =
-    earned > 0 ? Math.min(100, Math.round((summary.paid / earned) * 100)) : 0;
+    fin.net > 0 ? Math.min(100, Math.round((fin.paid / fin.net) * 100)) : 0;
 
-  
+  const openItems = allItems
+    .filter((i) => i.remaining > 0)
+    .map((i) => ({
+      id: i.id,
+      title: i.title,
+      category: i.category,
+      remaining: i.remaining,
+    }));
 
   const status =
     period.workdays.length === 0 || earned === 0
       ? { label: "No earnings yet", variant: "outline" as const }
-      : summary.isSettled
+      : fin.isSettled
         ? { label: "Paid", variant: "default" as const }
-        : summary.paid > 0
+        : fin.paid > 0
           ? { label: "Partially paid", variant: "secondary" as const }
           : { label: "Unpaid", variant: "outline" as const };
-
-  const stats = [
-    { label: "Earned", value: formatKES(earned) },
-    { label: "Paid", value: formatKES(summary.paid) },
-    { label: "Outstanding", value: formatKES(summary.outstanding) },
-    { label: "Workdays", value: String(period.workdays.length) },
-  ];
-
-  const rateCards = await getRateCards(user.id);
 
   return (
     <div className="space-y-6">
@@ -92,9 +128,14 @@ export default async function WorkPeriodDetailPage({
               Download PDF
             </a>
           )}
+          <RecordDeductionDialog
+            periodId={period.id}
+            outstanding={fin.outstanding}
+            items={openItems}
+          />
           <RecordPaymentDialog
             periodId={period.id}
-            outstanding={summary.outstanding}
+            outstanding={fin.outstanding}
           />
           <AddWorkdayDialog
             periodId={period.id}
@@ -105,41 +146,77 @@ export default async function WorkPeriodDetailPage({
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((stat) => (
-          <Card key={stat.label}>
-            <CardHeader>
-              <CardDescription>{stat.label}</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">
-                {stat.value}
-              </CardTitle>
-            </CardHeader>
-          </Card>
-        ))}
-      </div>
-
-      {earned > 0 && (
-        <div className="space-y-1.5">
-          <div className="flex justify-between text-xs text-muted-foreground">
-            <span>{percentPaid}% paid</span>
-            <span>
-              {formatKES(summary.paid)} of {formatKES(earned)}
-            </span>
-          </div>
-          <div
-            className="h-2 overflow-hidden rounded-full bg-muted"
-            role="progressbar"
-            aria-valuenow={percentPaid}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <div
-              className="h-full rounded-full bg-primary transition-all"
-              style={{ width: `${percentPaid}%` }}
+      <Card>
+        <CardHeader>
+          <CardTitle>Pay statement</CardTitle>
+          <CardDescription>
+            What you earned, what was taken off, and what is left to be paid.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <dl>
+            <StatementRow
+              label="Gross earnings"
+              hint={`${period.workdays.length} ${period.workdays.length === 1 ? "workday" : "workdays"}`}
+              value={formatKES(fin.gross)}
             />
-          </div>
-        </div>
-      )}
+            <StatementRow
+              label="Less: deductions"
+              value={`− ${formatKES(fin.deductions)}`}
+            />
+            <StatementRow
+              label="Net payable"
+              value={formatKES(fin.net)}
+              bold
+            />
+            <StatementRow
+              label="Less: payments received"
+              value={`− ${formatKES(fin.paid)}`}
+            />
+            <StatementRow
+              label="Balance outstanding"
+              value={formatKES(fin.outstanding)}
+              bold
+            />
+          </dl>
+
+          {fin.net > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>{percentPaid}% of net pay received</span>
+                <span>
+                  {formatKES(fin.paid)} of {formatKES(fin.net)}
+                </span>
+              </div>
+              <div
+                className="h-2 overflow-hidden rounded-full bg-muted"
+                role="progressbar"
+                aria-valuenow={percentPaid}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div
+                  className="h-full rounded-full bg-primary transition-all"
+                  style={{ width: `${percentPaid}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {fin.overpaid > 0 && (
+            <p className="text-sm text-destructive">
+              Payments are {formatKES(fin.overpaid)} more than the net payable.
+              This can happen if a workday was deleted or a deduction was added
+              after payment. Review the payments below.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Deductions</h2>
+        <DeductionsSection deductions={period.deductions} />
+      </section>
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Payments</h2>

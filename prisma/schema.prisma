@@ -34,6 +34,7 @@ model User {
   updatedAt   DateTime     @updatedAt
   workPeriods WorkPeriod[]
   rateCards   RateCard[]
+  deductionItems DeductionItem[]
 }
 
 model RateCard {
@@ -66,6 +67,7 @@ model WorkPeriod {
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   workdays Workday[]
   payments Payment[]
+  deductions Deduction[]
 
   @@index([userId])
 }
@@ -127,4 +129,42 @@ model Payment {
   workPeriod WorkPeriod @relation(fields: [workPeriodId], references: [id], onDelete: Cascade)
 
   @@index([workPeriodId])
+}
+
+enum DeductionCategory {
+  PPE
+  LOST_ITEM
+  OTHER
+}
+
+model DeductionItem {
+  id          String            @id @default(cuid())
+  userId      String
+  title       String
+  category    DeductionCategory @default(OTHER)
+  totalAmount Int
+  incurredAt  DateTime          @db.Date
+  notes       String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deductions Deduction[]
+
+  @@index([userId])
+}
+
+model Deduction {
+  id           String   @id @default(cuid())
+  workPeriodId String
+  itemId       String
+  amount       Int
+  notes        String?
+  createdAt    DateTime @default(now())
+
+  workPeriod WorkPeriod    @relation(fields: [workPeriodId], references: [id], onDelete: Cascade)
+  item       DeductionItem @relation(fields: [itemId], references: [id], onDelete: NoAction)
+
+  @@index([workPeriodId])
+  @@index([itemId])
 }

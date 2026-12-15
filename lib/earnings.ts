@@ -137,3 +137,45 @@ export function formatKES(amount: number): string {
     maximumFractionDigits: 0,
   }).format(amount);
 }
+
+// ---------- Deductions ----------
+
+export const DEDUCTION_CATEGORIES = ["PPE", "LOST_ITEM", "OTHER"] as const;
+export type DeductionCategory = (typeof DEDUCTION_CATEGORIES)[number];
+
+export const DEDUCTION_CATEGORY_LABELS: Record<DeductionCategory, string> = {
+  PPE: "PPE / company-issued",
+  LOST_ITEM: "Lost item",
+  OTHER: "Other",
+};
+
+export interface PeriodFinances {
+  gross: number;
+  deductions: number;
+  net: number;
+  paid: number;
+  outstanding: number;
+  overpaid: number;
+  isSettled: boolean;
+}
+
+/** gross - deductions = net payable; net - payments = outstanding */
+export function summarizePeriodFinances(
+  gross: number,
+  deductions: { amount: number }[],
+  payments: { amount: number }[],
+): PeriodFinances {
+  const deducted = deductions.reduce((sum, d) => sum + d.amount, 0);
+  const paid = payments.reduce((sum, p) => sum + p.amount, 0);
+  const net = Math.max(gross - deducted, 0);
+
+  return {
+    gross,
+    deductions: deducted,
+    net,
+    paid,
+    outstanding: Math.max(net - paid, 0),
+    overpaid: Math.max(paid - net, 0),
+    isSettled: paid >= net,
+  };
+}

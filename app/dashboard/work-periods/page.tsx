@@ -13,7 +13,8 @@ export const instant = false;
 type Period = Awaited<ReturnType<typeof getWorkPeriodList>>[number];
 
 function StatusBadge({ period }: { period: Period }) {
-  if (period.workdayCount === 0) return <Badge variant="outline">No workdays</Badge>;
+  if (period.workdayCount === 0)
+    return <Badge variant="outline">No workdays</Badge>;
   if (period.isSettled && period.earned > 0) return <Badge>Paid</Badge>;
   if (period.paid > 0) return <Badge variant="secondary">Partially paid</Badge>;
   return <Badge variant="outline">Unpaid</Badge>;
@@ -64,11 +65,17 @@ export default async function WorkPeriodsPage() {
                     <StatusBadge period={period} />
                   </div>
 
-                  <dl className="grid grid-cols-3 gap-4 text-sm">
+                  <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
                     <div>
                       <dt className="text-muted-foreground">Earned</dt>
                       <dd className="font-medium tabular-nums">
                         {formatKES(period.earned)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Deductions</dt>
+                      <dd className="font-medium tabular-nums">
+                        {formatKES(period.deductions)}
                       </dd>
                     </div>
                     <div>

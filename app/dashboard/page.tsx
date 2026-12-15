@@ -1,5 +1,11 @@
 // app/dashboard/page.tsx
-import { CalendarDays, CircleDollarSign, Clock, Wallet } from "lucide-react";
+import {
+  CalendarDays,
+  CircleDollarSign,
+  Clock,
+  TrendingDown,
+  Wallet,
+} from "lucide-react";
 import {
   Card,
   CardDescription,
@@ -18,9 +24,14 @@ export default async function DashboardPage() {
 
   const cards = [
     {
-      label: "Expected earnings",
-      value: formatKES(summary.expected),
+      label: "Gross earnings",
+      value: formatKES(summary.gross),
       icon: CircleDollarSign,
+    },
+    {
+      label: "Deductions",
+      value: formatKES(summary.deductions),
+      icon: TrendingDown,
     },
     {
       label: "Received payments",
@@ -50,7 +61,7 @@ export default async function DashboardPage() {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {cards.map((card) => (
           <Card key={card.label}>
             <CardHeader>

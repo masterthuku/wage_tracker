@@ -9,7 +9,7 @@ import { parseDateInput } from "@/lib/dates";
 import {
   calculatePeriodEarnings,
   formatKES,
-  summarizePayments,
+  summarizePeriodFinances,
 } from "@/lib/earnings";
 import type { ActionResult } from "../actions";
 
@@ -59,6 +59,7 @@ export async function recordPayment(input: unknown): Promise<ActionResult> {
           where: { id: periodId, userId: user.id },
           include: {
             payments: { select: { amount: true } },
+            deductions: { select: { amount: true } },
             workdays: {
               include: {
                 sites: {
@@ -74,7 +75,11 @@ export async function recordPayment(input: unknown): Promise<ActionResult> {
         }
 
         const earned = calculatePeriodEarnings(period.workdays);
-        const { outstanding } = summarizePayments(earned, period.payments);
+        const { outstanding } = summarizePeriodFinances(
+          earned,
+          period.deductions,
+          period.payments
+        );
 
         if (earned === 0) {
           return {
@@ -83,7 +88,7 @@ export async function recordPayment(input: unknown): Promise<ActionResult> {
           };
         }
 
-        // Overpayment guard, calculated on the server
+        // Overpayment guard: net payable (after deductions), on the server
         if (amount > outstanding) {
           return {
             success: false,

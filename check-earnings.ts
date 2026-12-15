@@ -1,4 +1,4 @@
-import { calculateWorkdayEarnings, summarizePayments } from "./lib/earnings";
+import { calculateWorkdayEarnings, summarizePayments, summarizePeriodFinances } from "./lib/earnings";
 
 let failures = 0;
 function check(name: string, actual: unknown, expected: unknown) {
@@ -6,6 +6,25 @@ function check(name: string, actual: unknown, expected: unknown) {
   if (!ok) failures++;
   console.log(ok ? "✅" : "❌", name, ok ? "" : `got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
 }
+
+check(
+  "deductions reduce net payable",
+  summarizePeriodFinances(10000, [{ amount: 500 }, { amount: 500 }], [{ amount: 3000 }]),
+  {
+    gross: 10000,
+    deductions: 1000,
+    net: 9000,
+    paid: 3000,
+    outstanding: 6000,
+    overpaid: 0,
+    isSettled: false,
+  }
+);
+check(
+  "paid more than net shows as overpaid",
+  summarizePeriodFinances(1000, [{ amount: 300 }], [{ amount: 1000 }]).overpaid,
+  300
+);
 
 // Three setup activities at one site pay setup once
 check(
@@ -68,6 +87,8 @@ check(
 
 // Empty day
 check("empty day", calculateWorkdayEarnings({ sites: [] }), 0);
+
+
 
 // Payments
 check("partial payment", summarizePayments(5000, [{ amount: 2000 }, { amount: 1000 }]), {

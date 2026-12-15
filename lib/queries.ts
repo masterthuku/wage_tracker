@@ -1,40 +1,51 @@
 // lib/queries.ts
 import { prisma } from "@/lib/prisma";
-import { calculatePeriodEarnings, summarizePayments } from "@/lib/earnings";
+import {
+  calculatePeriodEarnings,
+  summarizePeriodFinances,
+} from "@/lib/earnings";
 
 export async function getDashboardSummary(userId: string) {
   const periods = await prisma.workPeriod.findMany({
     where: { userId },
     include: {
       payments: { select: { amount: true } },
+      deductions: { select: { amount: true } },
       workdays: {
         include: {
-          sites: {
-            include: { activities: { select: { type: true } } },
-          },
+          sites: { include: { activities: { select: { type: true } } } },
         },
       },
     },
   });
 
-  let expected = 0;
+  let gross = 0;
+  let deductions = 0;
   let paid = 0;
   let outstanding = 0;
   let workdays = 0;
 
   for (const period of periods) {
-    const periodExpected = calculatePeriodEarnings(period.workdays);
-    const summary = summarizePayments(periodExpected, period.payments);
+    const earned = calculatePeriodEarnings(period.workdays);
+    const f = summarizePeriodFinances(earned, period.deductions, period.payments);
 
-    expected += summary.expected;
-    paid += summary.paid;
+    gross += f.gross;
+    deductions += f.deductions;
+    paid += f.paid;
     // Summed per period so an overpaid period doesn't hide
     // an unpaid balance in another one
-    outstanding += summary.outstanding;
+    outstanding += f.outstanding;
     workdays += period.workdays.length;
   }
 
-  return { expected, paid, outstanding, workdays, periodCount: periods.length };
+  return {
+    gross,
+    deductions,
+    paid,
+    outstanding,
+    workdays,
+    periodCount: periods.length,
+  };
 }
 
 export async function getWorkPeriodList(userId: string) {
@@ -43,11 +54,10 @@ export async function getWorkPeriodList(userId: string) {
     orderBy: { startDate: "desc" },
     include: {
       payments: { select: { amount: true } },
+      deductions: { select: { amount: true } },
       workdays: {
         include: {
-          sites: {
-            include: { activities: { select: { type: true } } },
-          },
+          sites: { include: { activities: { select: { type: true } } } },
         },
       },
     },
@@ -55,7 +65,7 @@ export async function getWorkPeriodList(userId: string) {
 
   return periods.map((p) => {
     const earned = calculatePeriodEarnings(p.workdays);
-    const summary = summarizePayments(earned, p.payments);
+    const f = summarizePeriodFinances(earned, p.deductions, p.payments);
 
     return {
       id: p.id,
@@ -65,9 +75,11 @@ export async function getWorkPeriodList(userId: string) {
       target: p.expectedEarnings,
       workdayCount: p.workdays.length,
       earned,
-      paid: summary.paid,
-      outstanding: summary.outstanding,
-      isSettled: summary.isSettled,
+      deductions: f.deductions,
+      net: f.net,
+      paid: f.paid,
+      outstanding: f.outstanding,
+      isSettled: f.isSettled,
     };
   });
 }
@@ -78,6 +90,12 @@ export async function getWorkPeriodDetail(userId: string, periodId: string) {
     where: { id: periodId, userId },
     include: {
       payments: { orderBy: { paidAt: "desc" } },
+      deductions: {
+        orderBy: { createdAt: "desc" },
+        include: {
+          item: { select: { id: true, title: true, category: true } },
+        },
+      },
       workdays: {
         orderBy: { date: "desc" },
         include: {
@@ -96,5 +114,28 @@ export async function getPaymentsForUser(userId: string) {
     where: { workPeriod: { userId } },
     orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
     include: { workPeriod: { select: { id: true, title: true } } },
+  });
+}
+
+export async function getDeductionItems(userId: string) {
+  const items = await prisma.deductionItem.findMany({
+    where: { userId },
+    orderBy: [{ incurredAt: "desc" }, { createdAt: "desc" }],
+    include: { deductions: { select: { amount: true } } },
+  });
+
+  return items.map((item) => {
+    const deducted = item.deductions.reduce((sum, d) => sum + d.amount, 0);
+    return {
+      id: item.id,
+      title: item.title,
+      category: item.category,
+      totalAmount: item.totalAmount,
+      incurredAt: item.incurredAt,
+      notes: item.notes,
+      deducted,
+      remaining: Math.max(item.totalAmount - deducted, 0),
+      installments: item.deductions.length,
+    };
   });
 }
