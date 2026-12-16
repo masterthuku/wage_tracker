@@ -15,6 +15,8 @@ export async function getRateCards(userId: string): Promise<RateCardView[]> {
     setupRate: c.setupRate,
     loadingRate: c.loadingRate,
     pickingDroppingRate: c.pickingDroppingRate,
+    truckDriverRate: c.truckDriverRate,
+    vanDriverRate: c.vanDriverRate,
   }));
 }
 

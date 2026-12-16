@@ -23,6 +23,8 @@ enum ActivityType {
   STRUCTURE
   SOUND_SETUP
   SCREEN_SETUP
+  DRIVER_TRUCK
+  DRIVER_VAN
 }
 
 model User {
@@ -44,6 +46,8 @@ model RateCard {
   setupRate           Int
   loadingRate         Int
   pickingDroppingRate Int
+  truckDriverRate     Int      @default(0)
+  vanDriverRate       Int      @default(0)
   createdAt           DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -95,6 +99,8 @@ model WorkSite {
   setupRate           Int      @default(800)
   loadingRate         Int      @default(500)
   pickingDroppingRate Int      @default(500)
+  truckDriverRate     Int      @default(0)
+  vanDriverRate       Int      @default(0)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
@@ -105,11 +111,12 @@ model WorkSite {
 }
 
 model WorkEntry {
-  id          String       @id @default(cuid())
-  siteId      String
-  type        ActivityType
-  description String?
-  createdAt   DateTime     @default(now())
+  id           String       @id @default(cuid())
+  siteId       String
+  type         ActivityType
+  description  String?
+  vehiclePlate String?
+  createdAt    DateTime     @default(now())
 
   site WorkSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
 

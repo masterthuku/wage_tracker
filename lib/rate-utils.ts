@@ -5,6 +5,8 @@ export interface RateValues {
   setupRate: number;
   loadingRate: number;
   pickingDroppingRate: number;
+  truckDriverRate: number;
+  vanDriverRate: number;
 }
 
 export interface RateCardView extends RateValues {
@@ -16,21 +18,40 @@ export const DEFAULT_RATES: RateValues = {
   setupRate: RATES.SETUP,
   loadingRate: RATES.LOADING,
   pickingDroppingRate: RATES.PICKING_AND_DROPPING,
+  truckDriverRate: RATES.DRIVER_TRUCK,
+  vanDriverRate: RATES.DRIVER_VAN,
 };
 
-/** The rates in force on a date: the latest card starting on or before it. */
+const RATE_KEYS: (keyof RateValues)[] = [
+  "setupRate",
+  "loadingRate",
+  "pickingDroppingRate",
+  "truckDriverRate",
+  "vanDriverRate",
+];
+
+/**
+ * The rates in force on a date. Each rate comes from the latest card that
+ * starts on or before the date AND has that rate set (above 0). Older cards
+ * have no driver rates, so a newer card can supply them without you having
+ * to re-enter every old card.
+ */
 export function pickRates(cards: RateCardView[], date: string): RateValues {
-  let best: RateCardView | undefined;
-  for (const card of cards) {
-    if (card.effectiveFrom <= date && (!best || card.effectiveFrom > best.effectiveFrom)) {
-      best = card;
-    }
-  }
-  return best
-    ? {
-        setupRate: best.setupRate,
-        loadingRate: best.loadingRate,
-        pickingDroppingRate: best.pickingDroppingRate,
+  const result: RateValues = { ...DEFAULT_RATES };
+
+  for (const key of RATE_KEYS) {
+    let best: RateCardView | undefined;
+    for (const card of cards) {
+      if (
+        card.effectiveFrom <= date &&
+        card[key] > 0 &&
+        (!best || card.effectiveFrom > best.effectiveFrom)
+      ) {
+        best = card;
       }
-    : DEFAULT_RATES;
+    }
+    if (best) result[key] = best[key];
+  }
+
+  return result;
 }

@@ -1,4 +1,4 @@
-
+// components/rates/add-rate-dialog.tsx
 "use client";
 
 import { useState, useTransition } from "react";
@@ -20,22 +20,21 @@ import { saveRateCard } from "@/app/dashboard/rates/actions";
 import { todayInNairobi } from "@/lib/dates";
 import type { RateValues } from "@/lib/rate-utils";
 
-type RateFieldProps = {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  errors: Record<string, string>;
-};
-
-// Declare RateField outside AddRateDialog
 function RateField({
   id,
   label,
   value,
   onChange,
-  errors,
-}: RateFieldProps) {
+  error,
+  min = 1,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  error?: string;
+  min?: number;
+}) {
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
@@ -43,15 +42,13 @@ function RateField({
         id={id}
         type="number"
         inputMode="numeric"
-        min={1}
+        min={min}
         step={1}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        aria-invalid={!!errors[id]}
+        aria-invalid={!!error}
       />
-      {errors[id] && (
-        <p className="text-sm text-destructive">{errors[id]}</p>
-      )}
+      {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   );
 }
@@ -62,6 +59,8 @@ export function AddRateDialog({ current }: { current: RateValues }) {
   const [setupRate, setSetupRate] = useState("");
   const [loadingRate, setLoadingRate] = useState("");
   const [pickingDroppingRate, setPickingDroppingRate] = useState("");
+  const [truckDriverRate, setTruckDriverRate] = useState("");
+  const [vanDriverRate, setVanDriverRate] = useState("");
   const [applyToExisting, setApplyToExisting] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isPending, startTransition] = useTransition();
@@ -71,6 +70,8 @@ export function AddRateDialog({ current }: { current: RateValues }) {
     setSetupRate(String(current.setupRate));
     setLoadingRate(String(current.loadingRate));
     setPickingDroppingRate(String(current.pickingDroppingRate));
+    setTruckDriverRate(String(current.truckDriverRate));
+    setVanDriverRate(String(current.vanDriverRate));
     setApplyToExisting(true);
     setErrors({});
   }
@@ -84,6 +85,8 @@ export function AddRateDialog({ current }: { current: RateValues }) {
         setupRate,
         loadingRate,
         pickingDroppingRate,
+        truckDriverRate,
+        vanDriverRate,
         applyToExisting,
       });
 
@@ -109,16 +112,12 @@ export function AddRateDialog({ current }: { current: RateValues }) {
         setOpen(next);
       }}
     >
-      <DialogTrigger
-        render={
-          <Button>
-            <Plus className="mr-2 h-4 w-4" />
-            New rate
-          </Button>
-        }
-      />
+      <DialogTrigger render={<Button />}>
+        <Plus />
+        New rate
+      </DialogTrigger>
 
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>New rate</DialogTitle>
           <DialogDescription>
@@ -138,9 +137,7 @@ export function AddRateDialog({ current }: { current: RateValues }) {
               aria-invalid={!!errors.effectiveFrom}
             />
             {errors.effectiveFrom && (
-              <p className="text-sm text-destructive">
-                {errors.effectiveFrom}
-              </p>
+              <p className="text-sm text-destructive">{errors.effectiveFrom}</p>
             )}
           </div>
 
@@ -149,7 +146,7 @@ export function AddRateDialog({ current }: { current: RateValues }) {
             label="Setup, Facilitation & Setdown (per site, per day)"
             value={setupRate}
             onChange={setSetupRate}
-            errors={errors}
+            error={errors.setupRate}
           />
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -158,16 +155,42 @@ export function AddRateDialog({ current }: { current: RateValues }) {
               label="Loading (per task)"
               value={loadingRate}
               onChange={setLoadingRate}
-              errors={errors}
+              error={errors.loadingRate}
             />
-
             <RateField
               id="pickingDroppingRate"
               label="Picking & dropping"
               value={pickingDroppingRate}
               onChange={setPickingDroppingRate}
-              errors={errors}
+              error={errors.pickingDroppingRate}
             />
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-sm font-medium">
+              Driver rates{" "}
+              <span className="font-normal text-muted-foreground">
+                per day. Leave 0 if you do not drive.
+              </span>
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <RateField
+                id="truckDriverRate"
+                label="Truck driver (per day)"
+                value={truckDriverRate}
+                onChange={setTruckDriverRate}
+                error={errors.truckDriverRate}
+                min={0}
+              />
+              <RateField
+                id="vanDriverRate"
+                label="Van driver (per day)"
+                value={vanDriverRate}
+                onChange={setVanDriverRate}
+                error={errors.vanDriverRate}
+                min={0}
+              />
+            </div>
           </div>
 
           <label className="flex items-start gap-2 rounded-md border p-3 text-sm">

@@ -4,11 +4,13 @@ import autoTable, { type RowInput } from "jspdf-autotable";
 import { formatDate } from "@/lib/dates";
 import {
   ACTIVITY_LABELS,
+  DEDUCTION_CATEGORY_LABELS,
+  calculateDriverEarnings,
   calculatePeriodEarnings,
   calculateSiteEarnings,
   calculateWorkdayEarnings,
-  DEDUCTION_CATEGORY_LABELS,
-  summarizePeriodFinances
+  isSetupActivity,
+  summarizePeriodFinances,
 } from "@/lib/earnings";
 import type { getWorkPeriodDetail } from "@/lib/queries";
 
@@ -48,7 +50,7 @@ export function buildWorkPeriodReport(
   const pageWidth = doc.internal.pageSize.getWidth();
 
   const earned = calculatePeriodEarnings(period.workdays);
-    const summary = summarizePeriodFinances(
+  const summary = summarizePeriodFinances(
     earned,
     period.deductions,
     period.payments
@@ -96,7 +98,7 @@ export function buildWorkPeriodReport(
   });
 
   // ---------- Summary ----------
-    autoTable(doc, {
+  autoTable(doc, {
     startY: 40,
     margin: { left: MARGIN, right: MARGIN },
     theme: "grid",
@@ -138,9 +140,7 @@ export function buildWorkPeriodReport(
       day.sites.forEach((site, index) => {
         const e = calculateSiteEarnings(site);
         const setupNames = site.activities
-          .filter(
-            (a) => a.type !== "LOADING" && a.type !== "PICKING_AND_DROPPING"
-          )
+          .filter((a) => isSetupActivity(a.type))
           .map((a) => ACTIVITY_LABELS[a.type]);
 
         body.push([
@@ -154,6 +154,42 @@ export function buildWorkPeriodReport(
           money(e.total),
         ]);
       });
+
+      // Driver pay is once per day, so it gets its own row
+      const driver = calculateDriverEarnings(day);
+      if (driver.total > 0) {
+        const platesFor = (type: string) =>
+          Array.from(
+            new Set(
+              day.sites.flatMap((s) =>
+                s.activities
+                  .filter((a) => a.type === type && a.vehiclePlate)
+                  .map((a) => a.vehiclePlate as string)
+              )
+            )
+          );
+        const lines: string[] = [];
+        if (driver.truckDay) {
+          const plates = platesFor("DRIVER_TRUCK");
+          lines.push(
+            `Truck driver${plates.length ? ` (${plates.join(", ")})` : ""}: ${money(driver.truck)}`
+          );
+        }
+        if (driver.vanDay) {
+          const plates = platesFor("DRIVER_VAN");
+          lines.push(
+            `Van driver${plates.length ? ` (${plates.join(", ")})` : ""}: ${money(driver.van)}`
+          );
+        }
+
+        body.push([
+          {
+            content: `Driving (paid once per day)\n${lines.join("\n")}`,
+            colSpan: 5,
+          },
+          money(driver.total),
+        ]);
+      }
 
       body.push([
         {
@@ -202,7 +238,7 @@ export function buildWorkPeriodReport(
     y = lastTableBottom(doc);
   }
 
-    // ---------- Deductions ----------
+  // ---------- Deductions ----------
   if (period.deductions.length > 0) {
     y = sectionHeading(doc, "Deductions", y + 12);
 

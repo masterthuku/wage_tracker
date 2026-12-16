@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentDbUser } from "@/lib/current-user";
-import { parseDateInput } from "@/lib/dates";
-import { DEFAULT_RATES } from "@/lib/rate-utils";
+import { parseDateInput, toDateInputValue } from "@/lib/dates";
+import { pickRates, type RateCardView } from "@/lib/rate-utils";
 
 export type SaveRateResult =
   | { success: true; updatedSites: number }
@@ -18,13 +18,28 @@ const rate = z.coerce
   .min(1, "Enter a rate")
   .max(1_000_000, "That looks too high");
 
+const driverRate = z.coerce
+  .number()
+  .int("Use whole shillings")
+  .min(0, "Cannot be negative")
+  .max(1_000_000, "That looks too high");
+
 const rateSchema = z.object({
   effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date"),
   setupRate: rate,
   loadingRate: rate,
   pickingDroppingRate: rate,
+  truckDriverRate: driverRate,
+  vanDriverRate: driverRate,
   applyToExisting: z.boolean(),
 });
+
+function revalidateRates() {
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/rates");
+  revalidatePath("/dashboard/work-periods");
+  revalidatePath("/dashboard/work-periods/[periodId]", "page");
+}
 
 export async function saveRateCard(input: unknown): Promise<SaveRateResult> {
   const user = await getCurrentDbUser();
@@ -43,8 +58,15 @@ export async function saveRateCard(input: unknown): Promise<SaveRateResult> {
     };
   }
 
-  const { effectiveFrom, setupRate, loadingRate, pickingDroppingRate, applyToExisting } =
-    parsed.data;
+  const {
+    effectiveFrom,
+    setupRate,
+    loadingRate,
+    pickingDroppingRate,
+    truckDriverRate,
+    vanDriverRate,
+    applyToExisting,
+  } = parsed.data;
   const date = parseDateInput(effectiveFrom);
 
   try {
@@ -52,13 +74,21 @@ export async function saveRateCard(input: unknown): Promise<SaveRateResult> {
       // Same start date = correction: replaces the earlier entry
       await tx.rateCard.upsert({
         where: { userId_effectiveFrom: { userId: user.id, effectiveFrom: date } },
-        update: { setupRate, loadingRate, pickingDroppingRate },
+        update: {
+          setupRate,
+          loadingRate,
+          pickingDroppingRate,
+          truckDriverRate,
+          vanDriverRate,
+        },
         create: {
           userId: user.id,
           effectiveFrom: date,
           setupRate,
           loadingRate,
           pickingDroppingRate,
+          truckDriverRate,
+          vanDriverRate,
         },
       });
 
@@ -81,17 +111,20 @@ export async function saveRateCard(input: unknown): Promise<SaveRateResult> {
               : { gte: date },
           },
         },
-        data: { setupRate, loadingRate, pickingDroppingRate },
+        data: {
+          setupRate,
+          loadingRate,
+          pickingDroppingRate,
+          // A driver rate of 0 means "not set", so it never overwrites a saved one
+          ...(truckDriverRate > 0 ? { truckDriverRate } : {}),
+          ...(vanDriverRate > 0 ? { vanDriverRate } : {}),
+        },
       });
 
       return result.count;
     });
 
-    revalidatePath("/dashboard");
-    revalidatePath("/dashboard/rates");
-    revalidatePath("/dashboard/work-periods");
-    revalidatePath("/dashboard/work-periods/[periodId]", "page");
-
+    revalidateRates();
     return { success: true, updatedSites };
   } catch (error) {
     console.error("saveRateCard failed:", error);
@@ -125,23 +158,31 @@ export async function deleteRateCard(input: unknown): Promise<DeleteRateResult> 
       });
       if (!card) throw new Error("NOT_FOUND");
 
-      const [previous, next] = await Promise.all([
-        tx.rateCard.findFirst({
-          where: { userId: user.id, effectiveFrom: { lt: card.effectiveFrom } },
-          orderBy: { effectiveFrom: "desc" },
-        }),
-        tx.rateCard.findFirst({
-          where: { userId: user.id, effectiveFrom: { gt: card.effectiveFrom } },
-          orderBy: { effectiveFrom: "asc" },
-        }),
-      ]);
+      const next = await tx.rateCard.findFirst({
+        where: { userId: user.id, effectiveFrom: { gt: card.effectiveFrom } },
+        orderBy: { effectiveFrom: "asc" },
+        select: { effectiveFrom: true },
+      });
 
       await tx.rateCard.delete({ where: { id: card.id } });
 
       if (!revertExisting) return 0;
 
-      // Workdays this card governed: from its start date up to the next card
-      const fallback = previous ?? DEFAULT_RATES;
+      // What was in force on that date, now that the card is gone
+      const remaining = await tx.rateCard.findMany({
+        where: { userId: user.id },
+      });
+      const views: RateCardView[] = remaining.map((c) => ({
+        id: c.id,
+        effectiveFrom: toDateInputValue(c.effectiveFrom),
+        setupRate: c.setupRate,
+        loadingRate: c.loadingRate,
+        pickingDroppingRate: c.pickingDroppingRate,
+        truckDriverRate: c.truckDriverRate,
+        vanDriverRate: c.vanDriverRate,
+      }));
+      const fallback = pickRates(views, toDateInputValue(card.effectiveFrom));
+
       const result = await tx.workSite.updateMany({
         where: {
           workday: {
@@ -155,17 +196,19 @@ export async function deleteRateCard(input: unknown): Promise<DeleteRateResult> 
           setupRate: fallback.setupRate,
           loadingRate: fallback.loadingRate,
           pickingDroppingRate: fallback.pickingDroppingRate,
+          ...(fallback.truckDriverRate > 0
+            ? { truckDriverRate: fallback.truckDriverRate }
+            : {}),
+          ...(fallback.vanDriverRate > 0
+            ? { vanDriverRate: fallback.vanDriverRate }
+            : {}),
         },
       });
 
       return result.count;
     });
 
-    revalidatePath("/dashboard");
-    revalidatePath("/dashboard/rates");
-    revalidatePath("/dashboard/work-periods");
-    revalidatePath("/dashboard/work-periods/[periodId]", "page");
-
+    revalidateRates();
     return { success: true, updatedSites };
   } catch (error) {
     if (error instanceof Error && error.message === "NOT_FOUND") {

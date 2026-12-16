@@ -1,6 +1,7 @@
 // components/work-periods/add-workday-dialog.tsx
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -17,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { addWorkday } from "@/app/dashboard/work-periods/[periodId]/actions";
+import { todayInNairobi } from "@/lib/dates";
 import {
   ACTIVITY_LABELS,
   SETUP_ACTIVITY_TYPES,
@@ -26,15 +28,15 @@ import {
   type ActivityType,
   type SetupActivityType,
 } from "@/lib/earnings";
-import { pickRates, RateCardView } from "@/lib/rate-utils";
-import { todayInNairobi } from "@/lib/dates";
+import { pickRates, type RateCardView } from "@/lib/rate-utils";
 
-type SetupType = "POWER_SETUP" | "EVENT_FACILITATION" | "SETDOWN";
-const SETUP_TYPES: SetupType[] = [
-  "POWER_SETUP",
-  "EVENT_FACILITATION",
-  "SETDOWN",
-];
+type Vehicle = "TRUCK" | "VAN";
+
+interface TripForm {
+  key: number;
+  vehicle: Vehicle;
+  plate: string;
+}
 
 interface SiteForm {
   key: number;
@@ -42,8 +44,12 @@ interface SiteForm {
   eventName: string;
   loadingCount: number;
   pickingDroppingCount: number;
-    setup: Record<SetupActivityType, boolean>;
+  setup: Record<SetupActivityType, boolean>;
+  trips: TripForm[];
 }
+
+const selectClass =
+  "h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 function newSite(key: number): SiteForm {
   return {
@@ -53,6 +59,7 @@ function newSite(key: number): SiteForm {
     loadingCount: 0,
     pickingDroppingCount: 0,
     setup: emptySetupSelection(),
+    trips: [],
   };
 }
 
@@ -61,7 +68,9 @@ function toActivities(site: SiteForm): { type: ActivityType }[] {
   for (let i = 0; i < site.loadingCount; i++) list.push({ type: "LOADING" });
   for (let i = 0; i < site.pickingDroppingCount; i++)
     list.push({ type: "PICKING_AND_DROPPING" });
-   for (const t of SETUP_ACTIVITY_TYPES) if (site.setup[t]) list.push({ type: t });
+  for (const t of SETUP_ACTIVITY_TYPES) if (site.setup[t]) list.push({ type: t });
+  for (const trip of site.trips)
+    list.push({ type: trip.vehicle === "TRUCK" ? "DRIVER_TRUCK" : "DRIVER_VAN" });
   return list;
 }
 
@@ -69,6 +78,9 @@ function toCount(value: string) {
   const n = Math.floor(Number(value));
   return Number.isFinite(n) && n > 0 ? Math.min(n, 50) : 0;
 }
+
+const rateLabel = (n: number) =>
+  n > 0 ? `KSh ${n.toLocaleString("en-US")}` : "not set";
 
 export function AddWorkdayDialog({
   periodId,
@@ -91,9 +103,16 @@ export function AddWorkdayDialog({
 
   const rates = pickRates(rateCards, date || todayInNairobi());
 
+  // Uses the same calculator as the server, so driving counts once per day
   const dayTotal = calculateWorkdayEarnings({
     sites: sites.map((s) => ({ ...rates, activities: toActivities(s) })),
   });
+
+  const usesTruck = sites.some((s) => s.trips.some((t) => t.vehicle === "TRUCK"));
+  const usesVan = sites.some((s) => s.trips.some((t) => t.vehicle === "VAN"));
+  const missingTruck = usesTruck && rates.truckDriverRate <= 0;
+  const missingVan = usesVan && rates.vanDriverRate <= 0;
+  const missingDriverRate = missingTruck || missingVan;
 
   function reset() {
     setDate("");
@@ -106,6 +125,51 @@ export function AddWorkdayDialog({
   function updateSite(index: number, patch: Partial<SiteForm>) {
     setSites((prev) =>
       prev.map((s, i) => (i === index ? { ...s, ...patch } : s))
+    );
+  }
+
+  function addTrip(siteIndex: number) {
+    setSites((prev) =>
+      prev.map((s, i) =>
+        i === siteIndex
+          ? {
+              ...s,
+              trips: [
+                ...s.trips,
+                { key: keyCounter.current++, vehicle: "TRUCK", plate: "" },
+              ],
+            }
+          : s
+      )
+    );
+  }
+
+  function updateTrip(
+    siteIndex: number,
+    tripKey: number,
+    patch: Partial<TripForm>
+  ) {
+    setSites((prev) =>
+      prev.map((s, i) =>
+        i === siteIndex
+          ? {
+              ...s,
+              trips: s.trips.map((t) =>
+                t.key === tripKey ? { ...t, ...patch } : t
+              ),
+            }
+          : s
+      )
+    );
+  }
+
+  function removeTrip(siteIndex: number, tripKey: number) {
+    setSites((prev) =>
+      prev.map((s, i) =>
+        i === siteIndex
+          ? { ...s, trips: s.trips.filter((t) => t.key !== tripKey) }
+          : s
+      )
     );
   }
 
@@ -122,7 +186,8 @@ export function AddWorkdayDialog({
           eventName: s.eventName,
           loadingCount: s.loadingCount,
           pickingDroppingCount: s.pickingDroppingCount,
-                    setupActivities: SETUP_ACTIVITY_TYPES.filter((t) => s.setup[t]),
+          setupActivities: SETUP_ACTIVITY_TYPES.filter((t) => s.setup[t]),
+          trips: s.trips.map((t) => ({ vehicle: t.vehicle, plate: t.plate })),
         })),
       });
 
@@ -233,10 +298,10 @@ export function AddWorkdayDialog({
                 <p className="text-sm font-medium">
                   Setup{" "}
                   <span className="font-normal text-muted-foreground">
-                    (KSh {rates.setupRate.toLocaleString("en-US")} once per site)
+                    ({rateLabel(rates.setupRate)} once per site)
                   </span>
                 </p>
-                                <div className="grid grid-cols-2 gap-x-5 gap-y-2 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-x-5 gap-y-2 sm:grid-cols-3">
                   {SETUP_ACTIVITY_TYPES.map((type) => (
                     <label
                       key={type}
@@ -261,7 +326,7 @@ export function AddWorkdayDialog({
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor={`loading-${site.key}`}>
-                    Loading tasks (KSh {rates.loadingRate.toLocaleString("en-US")} each)
+                    Loading tasks ({rateLabel(rates.loadingRate)} each)
                   </Label>
                   <Input
                     id={`loading-${site.key}`}
@@ -277,7 +342,8 @@ export function AddWorkdayDialog({
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor={`pd-${site.key}`}>
-                    Picking & dropping (KSh {rates.pickingDroppingRate.toLocaleString("en-US")} each)
+                    Picking & dropping ({rateLabel(rates.pickingDroppingRate)}{" "}
+                    each)
                   </Label>
                   <Input
                     id={`pd-${site.key}`}
@@ -293,6 +359,75 @@ export function AddWorkdayDialog({
                     }
                   />
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-sm font-medium">
+                  Driving{" "}
+                  <span className="font-normal text-muted-foreground">
+                    (paid once per day: truck {rateLabel(rates.truckDriverRate)},
+                    van {rateLabel(rates.vanDriverRate)})
+                  </span>
+                </p>
+
+                {site.trips.map((trip, tripIndex) => {
+                  const plateError =
+                    errors[`sites.${index}.trips.${tripIndex}.plate`];
+                  return (
+                    <div key={trip.key} className="space-y-1">
+                      <div className="flex gap-2">
+                        <select
+                          aria-label="Vehicle type"
+                          value={trip.vehicle}
+                          onChange={(e) =>
+                            updateTrip(index, trip.key, {
+                              vehicle: e.target.value as Vehicle,
+                            })
+                          }
+                          className={`${selectClass} w-28 shrink-0`}
+                        >
+                          <option value="TRUCK">Truck</option>
+                          <option value="VAN">Van</option>
+                        </select>
+                        <Input
+                          aria-label="Number plate"
+                          placeholder="Number plate, e.g. KDA 123A"
+                          autoCapitalize="characters"
+                          maxLength={15}
+                          value={trip.plate}
+                          onChange={(e) =>
+                            updateTrip(index, trip.key, {
+                              plate: e.target.value.toUpperCase(),
+                            })
+                          }
+                          aria-invalid={!!plateError}
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label="Remove vehicle"
+                          onClick={() => removeTrip(index, trip.key)}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </div>
+                      {plateError && (
+                        <p className="text-sm text-destructive">{plateError}</p>
+                      )}
+                    </div>
+                  );
+                })}
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => addTrip(index)}
+                >
+                  <Plus />
+                  Add vehicle
+                </Button>
               </div>
 
               {errors[`sites.${index}.activities`] && (
@@ -317,8 +452,7 @@ export function AddWorkdayDialog({
 
           <div className="space-y-2">
             <Label htmlFor="notes">
-              Notes{" "}
-              <span className="text-muted-foreground">optional</span>
+              Notes <span className="text-muted-foreground">optional</span>
             </Label>
             <Input
               id="notes"
@@ -327,6 +461,22 @@ export function AddWorkdayDialog({
             />
           </div>
 
+          {missingDriverRate && (
+            <p className="rounded-md border border-destructive/50 p-3 text-sm text-destructive">
+              There is no{" "}
+              {missingTruck && missingVan
+                ? "truck or van"
+                : missingTruck
+                  ? "truck"
+                  : "van"}{" "}
+              driver rate for this date.{" "}
+              <Link href="/dashboard/rates" className="underline">
+                Add one on the Rates page
+              </Link>{" "}
+              first, or remove the vehicle.
+            </p>
+          )}
+
           <DialogFooter className="items-center sm:justify-between">
             <p className="text-sm">
               This entry:{" "}
@@ -334,7 +484,7 @@ export function AddWorkdayDialog({
                 {formatKES(dayTotal)}
               </span>
             </p>
-            <Button type="submit" disabled={isPending}>
+            <Button type="submit" disabled={isPending || missingDriverRate}>
               {isPending ? "Saving…" : "Save workday"}
             </Button>
           </DialogFooter>

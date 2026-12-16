@@ -7,8 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentDbUser } from "@/lib/current-user";
 import { parseDateInput } from "@/lib/dates";
 import { getRatesForDate } from "@/lib/rates";
-import { buildActivityTypes, siteSchema } from "@/lib/site-schema";
-import type { ActivityType as PrismaActivityType } from "@/lib/generated/prisma/enums";
+import { buildActivityEntries, siteSchema } from "@/lib/site-schema";
 import type { ActionResult } from "../actions";
 
 const addWorkdaySchema = z.object({
@@ -58,6 +57,24 @@ export async function addWorkday(input: unknown): Promise<ActionResult> {
   // The rates in force on this workday's date, copied onto each new site
   const rates = await getRatesForDate(user.id, date);
 
+  // Driving needs a rate; there is no built-in amount
+  const usesTruck = sites.some((s) => s.trips.some((t) => t.vehicle === "TRUCK"));
+  const usesVan = sites.some((s) => s.trips.some((t) => t.vehicle === "VAN"));
+  if (usesTruck && rates.truckDriverRate <= 0) {
+    return {
+      success: false,
+      error:
+        "No truck driver rate is set for this date. Add one on the Rates page.",
+    };
+  }
+  if (usesVan && rates.vanDriverRate <= 0) {
+    return {
+      success: false,
+      error:
+        "No van driver rate is set for this date. Add one on the Rates page.",
+    };
+  }
+
   try {
     await prisma.$transaction(async (tx) => {
       // One workday per date. If it exists, new sites are added to it.
@@ -68,7 +85,7 @@ export async function addWorkday(input: unknown): Promise<ActionResult> {
       });
 
       for (const site of sites) {
-        const types = buildActivityTypes(site);
+        const entries = buildActivityEntries(site);
 
         await tx.workSite.create({
           data: {
@@ -78,8 +95,13 @@ export async function addWorkday(input: unknown): Promise<ActionResult> {
             setupRate: rates.setupRate,
             loadingRate: rates.loadingRate,
             pickingDroppingRate: rates.pickingDroppingRate,
+            truckDriverRate: rates.truckDriverRate,
+            vanDriverRate: rates.vanDriverRate,
             activities: {
-              create: types.map((type) => ({ type: type as unknown as PrismaActivityType })),
+              create: entries.map((e) => ({
+                type: e.type,
+                vehiclePlate: e.vehiclePlate ?? null,
+              })),
             },
           },
         });
