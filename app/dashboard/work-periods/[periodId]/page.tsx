@@ -26,6 +26,7 @@ import {
   formatKES,
   summarizePeriodFinances,
 } from "@/lib/earnings";
+import { EditWorkPeriodDialog } from "@/components/work-periods/edit-work-period-dialog";
 
 export const instant = false;
 
@@ -76,7 +77,18 @@ export default async function WorkPeriodDetailPage({
   if (!period) notFound();
 
   const earned = calculatePeriodEarnings(period.workdays);
-  const fin = summarizePeriodFinances(earned, period.deductions, period.payments);
+
+  const workdayDates = period.workdays
+    .map((w) => toDateInputValue(w.date))
+    .sort();
+  const earliestWorkday = workdayDates[0] ?? null;
+  const latestWorkday = workdayDates[workdayDates.length - 1] ?? null;
+
+  const fin = summarizePeriodFinances(
+    earned,
+    period.deductions,
+    period.payments,
+  );
   const percentPaid =
     fin.net > 0 ? Math.min(100, Math.round((fin.paid / fin.net) * 100)) : 0;
 
@@ -119,6 +131,18 @@ export default async function WorkPeriodDetailPage({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <EditWorkPeriodDialog
+            periodId={period.id}
+            initial={{
+              title: period.title,
+              startDate: toDateInputValue(period.startDate),
+              endDate: toDateInputValue(period.endDate),
+              expectedEarnings: period.expectedEarnings,
+            }}
+            earliestWorkday={earliestWorkday}
+            latestWorkday={latestWorkday}
+          />
+
           {period.workdays.length > 0 && (
             <a
               href={`/api/work-periods/${period.id}/report`}
@@ -164,11 +188,7 @@ export default async function WorkPeriodDetailPage({
               label="Less: deductions"
               value={`− ${formatKES(fin.deductions)}`}
             />
-            <StatementRow
-              label="Net payable"
-              value={formatKES(fin.net)}
-              bold
-            />
+            <StatementRow label="Net payable" value={formatKES(fin.net)} bold />
             <StatementRow
               label="Less: payments received"
               value={`− ${formatKES(fin.paid)}`}
