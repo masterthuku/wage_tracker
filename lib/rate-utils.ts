@@ -55,3 +55,24 @@ export function pickRates(cards: RateCardView[], date: string): RateValues {
 
   return result;
 }
+
+export function resolveSiteRates(
+  dateRates: RateValues,
+  stored: RateValues | null,
+  dateChanged: boolean
+): RateValues {
+  if (!stored) return dateRates;
+
+  const base = dateChanged ? dateRates : stored;
+  const alt = dateChanged ? stored : dateRates;
+
+  return {
+    setupRate: base.setupRate,
+    loadingRate: base.loadingRate,
+    pickingDroppingRate: base.pickingDroppingRate,
+    truckDriverRate:
+      base.truckDriverRate > 0 ? base.truckDriverRate : alt.truckDriverRate,
+    vanDriverRate:
+      base.vanDriverRate > 0 ? base.vanDriverRate : alt.vanDriverRate,
+  };
+}

@@ -1,21 +1,35 @@
 // components/work-periods/workday-card.tsx
 import { Card, CardContent } from "@/components/ui/card";
 import { DeleteWorkdayButton } from "@/components/work-periods/delete-workday-button";
-import { formatDate } from "@/lib/dates";
+import { EditWorkdayDialog } from "@/components/work-periods/edit-workday-dialog";
+import type { SavedSite } from "@/components/work-periods/sites-editor";
+import { formatDate, toDateInputValue } from "@/lib/dates";
 import {
   ACTIVITY_LABELS,
+  SETUP_ACTIVITY_TYPES,
   calculateDriverEarnings,
   calculateSiteEarnings,
   calculateWorkdayEarnings,
   formatKES,
   isSetupActivity,
 } from "@/lib/earnings";
+import type { RateCardView } from "@/lib/rate-utils";
 import type { getWorkPeriodDetail } from "@/lib/queries";
 
 type Period = NonNullable<Awaited<ReturnType<typeof getWorkPeriodDetail>>>;
 type Workday = Period["workdays"][number];
 
-export function WorkdayCard({ workday }: { workday: Workday }) {
+export function WorkdayCard({
+  workday,
+  rateCards,
+  periodStart,
+  periodEnd,
+}: {
+  workday: Workday;
+  rateCards: RateCardView[];
+  periodStart: string;
+  periodEnd: string;
+}) {
   const dayTotal = calculateWorkdayEarnings(workday);
   const driver = calculateDriverEarnings(workday);
 
@@ -31,6 +45,33 @@ export function WorkdayCard({ workday }: { workday: Workday }) {
     );
   const truckPlates = platesFor("DRIVER_TRUCK");
   const vanPlates = platesFor("DRIVER_VAN");
+
+  // The saved day in plain form, for the edit dialog
+  const savedSites: SavedSite[] = workday.sites.map((site) => ({
+    id: site.id,
+    venue: site.venue,
+    eventName: site.eventName ?? "",
+    loadingCount: site.activities.filter((a) => a.type === "LOADING").length,
+    pickingDroppingCount: site.activities.filter(
+      (a) => a.type === "PICKING_AND_DROPPING"
+    ).length,
+    setup: SETUP_ACTIVITY_TYPES.filter((t) =>
+      site.activities.some((a) => a.type === t)
+    ),
+    trips: site.activities
+      .filter((a) => a.type === "DRIVER_TRUCK" || a.type === "DRIVER_VAN")
+      .map((a) => ({
+        vehicle: a.type === "DRIVER_TRUCK" ? ("TRUCK" as const) : ("VAN" as const),
+        plate: a.vehiclePlate ?? "",
+      })),
+    rates: {
+      setupRate: site.setupRate,
+      loadingRate: site.loadingRate,
+      pickingDroppingRate: site.pickingDroppingRate,
+      truckDriverRate: site.truckDriverRate,
+      vanDriverRate: site.vanDriverRate,
+    },
+  }));
 
   return (
     <Card>
@@ -49,9 +90,18 @@ export function WorkdayCard({ workday }: { workday: Workday }) {
             )}
           </div>
           <div className="flex items-center gap-1">
-            <span className="font-semibold tabular-nums">
+            <span className="mr-1 font-semibold tabular-nums">
               {formatKES(dayTotal)}
             </span>
+            <EditWorkdayDialog
+              workdayId={workday.id}
+              initialDate={toDateInputValue(workday.date)}
+              initialNotes={workday.notes ?? ""}
+              initialSites={savedSites}
+              minDate={periodStart}
+              maxDate={periodEnd}
+              rateCards={rateCards}
+            />
             <DeleteWorkdayButton workdayId={workday.id} />
           </div>
         </div>
@@ -67,7 +117,7 @@ export function WorkdayCard({ workday }: { workday: Workday }) {
             );
 
             return (
-              <div key={site.id} className="rounded-md border p-3 text-sm">
+              <div key={site.id} className="rounded-lg border p-3 text-sm">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-medium">{site.venue}</p>
@@ -123,7 +173,7 @@ export function WorkdayCard({ workday }: { workday: Workday }) {
           })}
 
           {driver.total > 0 && (
-            <div className="rounded-md border border-dashed p-3 text-sm">
+            <div className="rounded-lg border border-dashed p-3 text-sm">
               <ul className="space-y-1 text-muted-foreground">
                 {driver.truckDay && (
                   <li className="flex justify-between gap-2">

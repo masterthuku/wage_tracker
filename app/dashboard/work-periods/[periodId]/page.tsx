@@ -257,7 +257,13 @@ export default async function WorkPeriodDetailPage({
         ) : (
           <div className="grid gap-4">
             {period.workdays.map((workday) => (
-              <WorkdayCard key={workday.id} workday={workday} />
+              <WorkdayCard
+                key={workday.id}
+                workday={workday}
+                rateCards={rateCards}
+                periodStart={toDateInputValue(period.startDate)}
+                periodEnd={toDateInputValue(period.endDate)}
+              />
             ))}
           </div>
         )}
