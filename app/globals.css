@@ -155,3 +155,18 @@
   color: var(--success-foreground);
   border-color: var(--success);
 }
+
+/* The hero progress bar fills in once when the page loads */
+@keyframes bar-fill {
+  from {
+    width: 0;
+  }
+}
+.bar-fill {
+  animation: bar-fill 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar-fill {
+    animation: none;
+  }
+}

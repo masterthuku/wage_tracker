@@ -11,6 +11,7 @@ export const RATES = {
 
 /** Every setup-category activity. Together they pay the setup rate once per site. */
 export const SETUP_ACTIVITY_TYPES = [
+  "SITE_VISIT",
   "POWER_SETUP",
   "LIGHTS_RIGGING",
   "G25",
@@ -36,6 +37,7 @@ export type ActivityType =
 export const ACTIVITY_LABELS: Record<ActivityType, string> = {
   LOADING: "Loading",
   PICKING_AND_DROPPING: "Picking and Dropping",
+  SITE_VISIT: "Site Visit",
   POWER_SETUP: "Power Setup",
   LIGHTS_RIGGING: "Lights Rigging",
   G25: "G25",

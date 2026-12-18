@@ -141,6 +141,16 @@ check(
   2000
 );
 
+check(
+  "site visit pays the setup rate once",
+  calculateWorkdayEarnings({
+    sites: [
+      { activities: [{ type: "SITE_VISIT" }, { type: "POWER_SETUP" }] },
+    ],
+  }),
+  800
+);
+
 // ----- Payments -----
 check(
   "partial payment",

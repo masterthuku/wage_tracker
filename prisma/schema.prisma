@@ -25,6 +25,7 @@ enum ActivityType {
   SCREEN_SETUP
   DRIVER_TRUCK
   DRIVER_VAN
+  SITE_VISIT
 }
 
 model User {
