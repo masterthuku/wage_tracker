@@ -52,15 +52,22 @@ export function AppSidebar() {
   return (
     <Sidebar>
       <SidebarHeader>
-        <div className="flex items-center gap-2 px-2 py-1.5">
-          <div className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+        <Link
+          href="/"
+          aria-label="Wage Tracker home"
+          onClick={() => setOpenMobile(false)}
+          className="flex items-center gap-2 rounded-lg px-2 py-1.5 outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+        >
+          <div className="flex size-8 items-center justify-center rounded-lg bg-brand text-brand-foreground">
             <Zap className="size-4" />
           </div>
           <div className="leading-tight">
             <p className="text-sm font-semibold">Wage Tracker</p>
-            <p className="text-xs text-muted-foreground">Events production</p>
+            <p className="text-xs text-sidebar-foreground/70">
+              Events production
+            </p>
           </div>
-        </div>
+        </Link>
       </SidebarHeader>
 
       <SidebarContent>

@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
 import { AppSidebar } from "@/components/app-sidebar";
+import Link from "next/link";
 
 export default function DashboardLayout({
   children,
@@ -25,7 +26,9 @@ export default function DashboardLayout({
         <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger />
           <Separator orientation="vertical" className="mr-2 h-4" />
-          <span className="text-sm font-medium">Wage Tracker</span>
+          <Link href="/" className="text-sm font-medium hover:underline">
+            Wage Tracker
+          </Link>
           <div className="ml-auto">
             <UserButton />
           </div>

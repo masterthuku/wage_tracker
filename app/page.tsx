@@ -110,7 +110,7 @@ function StatementRow({
     <div
       className={cn(
         "flex items-baseline justify-between gap-4 py-2.5",
-        strong && "border-t font-semibold"
+        strong && "border-t font-semibold",
       )}
     >
       <dt className="text-sm">{label}</dt>
@@ -118,7 +118,7 @@ function StatementRow({
         className={cn(
           "tabular-nums",
           tone === "danger" && "text-danger",
-          tone === "success" && "text-success"
+          tone === "success" && "text-success",
         )}
       >
         {value}
@@ -132,12 +132,16 @@ export default function Home() {
     <div className="flex min-h-screen flex-col">
       <div className="bg-sidebar text-sidebar-foreground">
         <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-          <div className="flex items-center gap-2">
+          <Link
+            href="/"
+            className="flex items-center gap-2"
+            aria-label="Wage Tracker home"
+          >
             <div className="flex size-8 items-center justify-center rounded-lg bg-brand text-brand-foreground">
               <Zap className="size-4" />
             </div>
             <span className="font-semibold">Wage Tracker</span>
-          </div>
+          </Link>
           <HeaderActions />
         </header>
 
@@ -156,13 +160,14 @@ export default function Home() {
           <div className="rounded-2xl bg-card p-6 text-card-foreground shadow-xl md:p-7">
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="font-semibold">Pay statement</h2>
-              <p className="text-xs text-muted-foreground">
-                Example, December
-              </p>
+              <p className="text-xs text-muted-foreground">Example, December</p>
             </div>
 
             <dl className="mt-3 divide-y">
-              <StatementRow label="Gross earnings" value={formatKES(SAMPLE.gross)} />
+              <StatementRow
+                label="Gross earnings"
+                value={formatKES(SAMPLE.gross)}
+              />
               <StatementRow
                 label="Less: deductions"
                 value={`− ${formatKES(SAMPLE.deductions)}`}
