@@ -13,6 +13,7 @@ import {
   summarizePeriodFinances,
 } from "@/lib/earnings";
 import type { getWorkPeriodDetail } from "@/lib/queries";
+import { formatPhone } from "../phone";
 
 type Period = NonNullable<Awaited<ReturnType<typeof getWorkPeriodDetail>>>;
 
@@ -43,8 +44,9 @@ function sectionHeading(doc: jsPDF, text: string, y: number): number {
 }
 
 export function buildWorkPeriodReport(
-  period: Period,
-  preparedFor: string
+ period: Period,
+  preparedFor: string,
+  paymentPhone?: string | null
 ): ArrayBuffer {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -88,12 +90,23 @@ export function buildWorkPeriodReport(
     MARGIN,
     34
   );
+   let headerY = 20;
   if (preparedFor) {
-    doc.text(`Prepared for: ${preparedFor}`, pageWidth - MARGIN, 20, {
+    doc.text(`Prepared for: ${preparedFor}`, pageWidth - MARGIN, headerY, {
       align: "right",
     });
+    headerY += 6;
   }
-  doc.text(`Generated: ${generated}`, pageWidth - MARGIN, 26, {
+  if (paymentPhone) {
+    doc.text(
+      `Payment number: ${formatPhone(paymentPhone)}`,
+      pageWidth - MARGIN,
+      headerY,
+      { align: "right" }
+    );
+    headerY += 6;
+  }
+  doc.text(`Generated: ${generated}`, pageWidth - MARGIN, headerY, {
     align: "right",
   });
 

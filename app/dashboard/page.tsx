@@ -89,6 +89,22 @@ export default async function DashboardPage() {
         <p className="text-sm text-muted-foreground">{todayLine()}</p>
       </div>
 
+      {/* Reminder shown until a payment number has been saved */}
+      {!user.phone && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand/50 bg-brand/10 p-4 text-sm">
+          <p>
+            Add the phone number your payments are sent to, and it will be
+            printed on your PDF reports.
+          </p>
+          <Link
+            href="/dashboard/settings"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Add phone number
+          </Link>
+        </div>
+      )}
+
       {!overview.hasPeriods ? (
         <section className="rounded-2xl border border-sidebar-border bg-sidebar p-6 text-sidebar-foreground md:p-8">
           <h2 className="text-2xl font-semibold">Start your first work period</h2>

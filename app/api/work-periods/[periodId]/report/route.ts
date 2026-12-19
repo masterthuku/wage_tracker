@@ -3,15 +3,7 @@ import { auth } from "@clerk/nextjs/server";
 import { getCurrentDbUser } from "@/lib/current-user";
 import { getWorkPeriodDetail } from "@/lib/queries";
 import { buildWorkPeriodReport } from "@/lib/pdf/work-period-report";
-
-function slugify(text: string) {
-  return (
-    text
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "work-period"
-  );
-}
+import { reportFileName } from "@/lib/filename";
 
 export async function GET(
   _request: Request,
@@ -32,13 +24,16 @@ export async function GET(
     return new Response("Not found", { status: 404 });
   }
 
+  // Name used on the report and in the file name
+  const displayName = user.name?.trim() || user.email?.split("@")[0] || "";
+
   try {
-    const pdf = buildWorkPeriodReport(period, user.name ?? user.email ?? "");
+    const pdf = buildWorkPeriodReport(period, displayName, user.phone);
 
     return new Response(pdf, {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${slugify(period.title)}-report.pdf"`,
+        "Content-Disposition": `attachment; filename="${reportFileName(displayName, period.title)}"`,
         "Cache-Control": "private, no-store",
       },
     });

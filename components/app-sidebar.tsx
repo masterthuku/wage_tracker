@@ -11,6 +11,7 @@ import {
   Zap,
   Coins,
   Receipt,
+  Settings,
 } from "lucide-react";
 import {
   Sidebar,
@@ -37,6 +38,7 @@ const NAV_ITEMS = [
   { title: "Deductions", href: "/dashboard/deductions", icon: Receipt },
   { title: "Rates", href: "/dashboard/rates", icon: Coins },
   { title: "Reports", href: "/dashboard/reports", icon: FileText },
+    { title: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 
 export function AppSidebar() {
