@@ -2,28 +2,42 @@
 import { jsPDF } from "jspdf";
 import autoTable, { type RowInput } from "jspdf-autotable";
 import { formatDate } from "@/lib/dates";
+import { formatPhone } from "@/lib/phone";
 import {
-  ACTIVITY_LABELS,
   DEDUCTION_CATEGORY_LABELS,
-  calculateDriverEarnings,
   calculatePeriodEarnings,
-  calculateSiteEarnings,
-  calculateWorkdayEarnings,
-  isSetupActivity,
   summarizePeriodFinances,
 } from "@/lib/earnings";
+import { buildReportEntries } from "@/lib/report-entries";
 import type { getWorkPeriodDetail } from "@/lib/queries";
-import { formatPhone } from "../phone";
 
 type Period = NonNullable<Awaited<ReturnType<typeof getWorkPeriodDetail>>>;
 
 const MARGIN = 14;
 const DARK: [number, number, number] = [30, 41, 59];
-const LIGHT: [number, number, number] = [241, 245, 249];
 
 // Plain "KSh 3,100": avoids the non-breaking space Intl inserts,
 // which standard PDF fonts can render badly
 const money = (n: number) => `KSh ${n.toLocaleString("en-US")}`;
+
+/** "5 Dec 2026", "5 - 8 Dec 2026", "28 Nov - 2 Dec 2026" */
+function dateRange(start: Date, end: Date): string {
+  if (start.getTime() === end.getTime()) return formatDate(start);
+
+  const sameYear = start.getUTCFullYear() === end.getUTCFullYear();
+  const sameMonth = sameYear && start.getUTCMonth() === end.getUTCMonth();
+
+  if (sameMonth) return `${start.getUTCDate()} - ${formatDate(end)}`;
+  if (sameYear) {
+    const dayMonth = new Intl.DateTimeFormat("en-KE", {
+      day: "numeric",
+      month: "short",
+      timeZone: "UTC",
+    }).format(start);
+    return `${dayMonth} - ${formatDate(end)}`;
+  }
+  return `${formatDate(start)} - ${formatDate(end)}`;
+}
 
 function lastTableBottom(doc: jsPDF): number {
   return (doc as unknown as { lastAutoTable: { finalY: number } })
@@ -44,7 +58,7 @@ function sectionHeading(doc: jsPDF, text: string, y: number): number {
 }
 
 export function buildWorkPeriodReport(
- period: Period,
+  period: Period,
   preparedFor: string,
   paymentPhone?: string | null
 ): ArrayBuffer {
@@ -90,7 +104,8 @@ export function buildWorkPeriodReport(
     MARGIN,
     34
   );
-   let headerY = 20;
+
+  let headerY = 20;
   if (preparedFor) {
     doc.text(`Prepared for: ${preparedFor}`, pageWidth - MARGIN, headerY, {
       align: "right",
@@ -136,102 +151,58 @@ export function buildWorkPeriodReport(
   // ---------- Earnings breakdown ----------
   let y = sectionHeading(doc, "Earnings breakdown", lastTableBottom(doc) + 12);
 
-  const days = [...period.workdays].sort(
-    (a, b) => a.date.getTime() - b.date.getTime()
-  );
+  const entries = buildReportEntries(period.workdays);
 
-  if (days.length === 0) {
+  if (entries.length === 0) {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
     doc.setTextColor(100);
     doc.text("No workdays recorded in this period.", MARGIN, y + 6);
     y += 12;
   } else {
-    const body: RowInput[] = [];
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(120);
+    doc.text(
+      "Consecutive days of setup work at the same venue are combined into one line. Loading, picking & dropping and driving are listed separately.",
+      MARGIN,
+      y + 4,
+      { maxWidth: pageWidth - MARGIN * 2 }
+    );
 
-    for (const day of days) {
-      day.sites.forEach((site, index) => {
-        const e = calculateSiteEarnings(site);
-        const setupNames = site.activities
-          .filter((a) => isSetupActivity(a.type))
-          .map((a) => ACTIVITY_LABELS[a.type]);
+    const body: RowInput[] = entries.map((e) => {
+      const venueCell = e.venue
+        ? e.events.length > 0
+          ? `${e.venue}\n${e.events.join(", ")}`
+          : e.venue
+        : "-";
 
-        body.push([
-          index === 0 ? formatDate(day.date) : "",
-          site.eventName ? `${site.venue}\n${site.eventName}` : site.venue,
-          e.setupEarned ? `${money(e.setup)}\n${setupNames.join(", ")}` : "-",
-          e.loadingCount ? `${e.loadingCount} (${money(e.loading)})` : "-",
-          e.pickingDroppingCount
-            ? `${e.pickingDroppingCount} (${money(e.pickingDropping)})`
-            : "-",
-          money(e.total),
-        ]);
-      });
-
-      // Driver pay is once per day, so it gets its own row
-      const driver = calculateDriverEarnings(day);
-      if (driver.total > 0) {
-        const platesFor = (type: string) =>
-          Array.from(
-            new Set(
-              day.sites.flatMap((s) =>
-                s.activities
-                  .filter((a) => a.type === type && a.vehiclePlate)
-                  .map((a) => a.vehiclePlate as string)
-              )
-            )
-          );
-        const lines: string[] = [];
-        if (driver.truckDay) {
-          const plates = platesFor("DRIVER_TRUCK");
-          lines.push(
-            `Truck driver${plates.length ? ` (${plates.join(", ")})` : ""}: ${money(driver.truck)}`
-          );
-        }
-        if (driver.vanDay) {
-          const plates = platesFor("DRIVER_VAN");
-          lines.push(
-            `Van driver${plates.length ? ` (${plates.join(", ")})` : ""}: ${money(driver.van)}`
-          );
-        }
-
-        body.push([
-          {
-            content: `Driving (paid once per day)\n${lines.join("\n")}`,
-            colSpan: 5,
-          },
-          money(driver.total),
-        ]);
+      const lines = [...e.lines];
+      if (e.kind === "setup" && e.days > 1 && e.dailyRate !== null) {
+        lines.push(`${e.days} days x ${money(e.dailyRate)}`);
       }
 
-      body.push([
+      return [
+        dateRange(e.start, e.end),
+        venueCell,
+        lines.join("\n"),
         {
-          content: "Day total",
-          colSpan: 5,
-          styles: { halign: "right", fontStyle: "bold", fillColor: LIGHT },
+          content: String(e.days),
+          styles: e.kind === "setup" ? { fontStyle: "bold" } : {},
         },
-        {
-          content: money(calculateWorkdayEarnings(day)),
-          styles: { fontStyle: "bold", fillColor: LIGHT },
-        },
-      ]);
-    }
+        money(e.amount),
+      ];
+    });
 
     autoTable(doc, {
-      startY: y,
+      startY: y + 11,
       margin: { left: MARGIN, right: MARGIN },
       theme: "grid",
-      head: [
-        ["Date", "Venue / Event", "Setup", "Loading", "Pick & Drop", "Total"],
-      ],
+      head: [["Date(s)", "Venue / Event", "Work", "Days", "Amount"]],
       body,
       foot: [
         [
-          {
-            content: "Period total",
-            colSpan: 5,
-            styles: { halign: "right" },
-          },
+          { content: "Period total", colSpan: 4, styles: { halign: "right" } },
           money(earned),
         ],
       ],
@@ -240,12 +211,11 @@ export function buildWorkPeriodReport(
       headStyles: { fillColor: DARK },
       footStyles: { fillColor: DARK, fontStyle: "bold" },
       columnStyles: {
-        0: { cellWidth: 24 },
-        1: { cellWidth: 42 },
-        2: { cellWidth: 36 },
-        3: { cellWidth: 28 },
-        4: { cellWidth: 28 },
-        5: { cellWidth: 24, halign: "right" },
+        0: { cellWidth: 30 },
+        1: { cellWidth: 46 },
+        2: { cellWidth: 60 },
+        3: { cellWidth: 14, halign: "center" },
+        4: { cellWidth: 32, halign: "right" },
       },
     });
     y = lastTableBottom(doc);
